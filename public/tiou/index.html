@@ -865,7 +865,7 @@ function allMeshes(){ return [...[...rt.values()].map(r=>r.mesh),...extras.map(e
 const coverMat=new THREE.MeshBasicMaterial({color:0x000000,toneMapped:false});
 
 let selectedId=null;
-function applyHighlight(on){
+function applyHighlight(on){ if(EMBED) on=false;
   for(const [id,r] of rt) r.mats.forEach(m=>{ m.emissiveIntensity=(on&&id===selectedId)?(m===r.mats[2]?0.9:0.1):0; });
   requestRender();
 }
@@ -1050,11 +1050,13 @@ function ptrUpdate(){ if(!ptr.in){ flipHover=false; return; } const d=S.flip.dea
 function ptrFrom(cx,cy,el){ const r=el.getBoundingClientRect(); ptr.x=Math.max(-1,Math.min(1,((cx-r.left)/r.width)*2-1)); ptr.y=Math.max(-1,Math.min(1,((cy-r.top)/r.height)*2-1)); ptr.in=true; ptrUpdate(); }
 { const el=()=>EMBED?document.documentElement:$('#frame'), target=EMBED?document.documentElement:$('#frame');
   target.addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') ptrFrom(e.clientX,e.clientY,el()); });
-  target.addEventListener('pointerleave',()=>{ ptr.in=false; ptrUpdate(); });
+  target.addEventListener('pointerleave',e=>{ if(e.pointerType==='touch') return; ptr.in=false; ptrUpdate(); });
   // tactile : glisser pour feuilleter, avec inertie
-  let tx=null; target.addEventListener('touchstart',e=>{ if(!S.flip.on) return; tx=e.touches[0].clientX; flipHover=true; flipTarget=0; },{passive:true});
-  target.addEventListener('touchmove',e=>{ if(!S.flip.on||tx==null) return; const x=e.touches[0].clientX, dxp=x-tx; tx=x; flipTarget=-dxp*0.08*S.flip.speed; flipVel=flipTarget; },{passive:true});
-  target.addEventListener('touchend',()=>{ tx=null; flipHover=false; },{passive:true});
+  // mobile : toucher la zone droite = comme la souris à droite, zone gauche = à gauche ; ça revient à la pose clé peu après avoir lâché
+  let touchT=0; const tpos=e=>{ const t=e.touches[0]; if(t){ clearTimeout(touchT); ptrFrom(t.clientX,t.clientY,el()); } };
+  target.addEventListener('touchstart',tpos,{passive:true}); target.addEventListener('touchmove',tpos,{passive:true});
+  const tend=()=>{ clearTimeout(touchT); touchT=setTimeout(()=>{ ptr.in=false; ptrUpdate(); },800); };
+  target.addEventListener('touchend',tend,{passive:true}); target.addEventListener('touchcancel',tend,{passive:true});
   // la page hôte peut transmettre la souris (survol du hero entier, même au-dessus du texte)
   window.addEventListener('message',e=>{ const d=e.data; if(!d||typeof d!=='object') return;
     if(d.lv==='pointer'){ ptr.x=Math.max(-1,Math.min(1,d.x*2-1)); ptr.y=Math.max(-1,Math.min(1,d.y*2-1)); ptr.in=true; ptrUpdate(); }
@@ -1893,11 +1895,11 @@ function closePlacer(){ $('#placer').hidden=true; P=null; renderList(); }
 // sélection dans la scène
 { let down=null; const ray=new THREE.Raycaster();
   glCanvas.addEventListener('pointerdown',e=>{ down=[e.clientX,e.clientY]; });
-  glCanvas.addEventListener('pointerup',e=>{ if(gizmo.axis||gizmoDragging){ down=null; return; } if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4||e.button!==0){ down=null; return; } down=null;
+  glCanvas.addEventListener('pointerup',e=>{ if(EMBED) return; if(gizmo.axis||gizmoDragging){ down=null; return; } if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4||e.button!==0){ down=null; return; } down=null;
     const r=glCanvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1)),camera);
     const hit=ray.intersectObjects(book.children,true).find(h=>h.object.visible&&h.object.userData.leafId);
     selectLeaf(hit?hit.object.userData.leafId:null,true); });
-  glCanvas.addEventListener('dblclick',e=>{ const r=glCanvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1)),camera);
+  glCanvas.addEventListener('dblclick',e=>{ if(EMBED) return; const r=glCanvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1)),camera);
     const hit=ray.intersectObjects(book.children,true).find(h=>h.object.visible&&h.object.userData.leafId); if(!hit) return;
     let side=hit.face&&hit.face.materialIndex===1?'back':'front';
     if(hit.face&&hit.face.materialIndex===2){ const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld); const toCam=camera.position.clone().sub(hit.point); side='front'; }
@@ -2047,7 +2049,7 @@ async function exportToolCopy(){ toast('Préparation…',0); const html=await ba
 /* ----------------------------------------------------------------- init */
 (async()=>{
   let ok=false;
-  if(EMBED){ applyProjectData(BAKED.data); ok=true; restoring=true; controls.enabled=false; controls.enableZoom=false; controls.enableRotate=false; controls.enablePan=false;
+  if(EMBED){ applyProjectData(BAKED.data); ok=true; restoring=true; controls.enabled=false; controls.enableZoom=false; controls.enableRotate=false; controls.enablePan=false; glCanvas.style.touchAction='pan-y'; document.documentElement.style.touchAction='pan-y';
     if(S.render.transparent){ document.documentElement.style.background='transparent'; document.body.style.background='transparent'; }
     const mode=S.studio.mode; S.flip.on=mode==='interactive'&&S.flip.enabled; animT=null;
     applyBookT(); layoutViewport(); await rebuild();
