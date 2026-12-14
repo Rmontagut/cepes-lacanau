@@ -14,5 +14,5 @@ export async function middleware(req) {
 }
 
 export const config = {
-  matcher: ['/((?!login|api/login|_next|manifest.webmanifest|icon-|apple-touch-icon|favicon).*)'],
+  matcher: ['/((?!login|api/login|_next|manifest.webmanifest|icon-|apple-touch-icon|favicon|tiou).*)'], // tiou : artwork public, intégré dans un site
 };
